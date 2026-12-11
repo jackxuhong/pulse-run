@@ -27,6 +27,8 @@ and incline, runs guided programs and GPX routes, reads a Bluetooth heart-rate s
 - **Zwift and other apps** can follow the run over Bluetooth (Fitness Machine Service, read only).
 - **Live data** to the hub's MQTT broker, with Home Assistant discovery.
 - **Layouts that fit any screen.** Everything is drawn from the screen's real size, so nothing is stretched.
+- **A built-in treadmill simulator**, so the whole app can be tried without a treadmill, for example in the Android
+  emulator. See below.
 
 ## Install
 
@@ -36,6 +38,31 @@ install it on the console with `adb install pulse-run-*.apk`. Plug in the motor 
 
 Release builds are signed with the debug key so they install without extra setup. To use your own key, add a
 `signingConfigs` block in `app/build.gradle.kts`; never commit the keystore.
+
+## Try it without a treadmill (Android emulator on a Mac)
+
+Pulse Run has a simulated treadmill. It takes the same commands as the real motor board, so the belt speeds up and
+slows down at a motor's pace, the incline moves gradually, distance and calories add up, and a pretend runner's heart
+rate follows the effort. Every safety rule runs against it unchanged.
+
+1. Install [Android Studio](https://developer.android.com/studio) and open **Device Manager**.
+2. Create a virtual device. A tablet in landscape suits the app best (the console is 1024 x 600). Pick a system image
+   for Android 7.0 (API 24) or newer; on an Apple silicon Mac choose an **arm64-v8a** image.
+3. Start the emulator.
+4. Download the APK: on GitHub open **Actions**, the newest **Build** run, and download **pulse-run-apk** (you need to
+   be signed in). Unzip it.
+5. Drag the `.apk` file onto the emulator window, or run `adb install -r pulse-run-main.apk`.
+6. Open Pulse Run. With no motor board found, it switches to the simulator after about 6 seconds and shows a blue
+   **SIMULATOR** badge at the top right.
+7. Pick a person (or Guest), tap **Free run**, then **Start**. Use **+** and **-** for speed and incline, or try a
+   program or a route.
+8. Tap the **SIMULATOR** badge (also during a run) for what a real treadmill does to the app: the console's START and
+   STOP keys, pulling and replacing the safety key, and a belt that moves by itself, to see the runaway alarm.
+
+Settings, **Treadmill** chooses between *Automatic* (the motor board whenever one is plugged in, the simulator
+otherwise), *Motor board only* and *Simulator*. Runs done on the simulator are saved on the device and marked as
+simulated; they only go to the hub if **Simulator runs to the hub** is on. To reach a hub running on the Mac itself
+from the emulator, use the address `http://10.0.2.2:<port>`.
 
 ## Set up
 
@@ -54,7 +81,7 @@ On the console, open Settings (the gear on the home screen):
 ```
 
 The `core` module is plain Kotlin and holds the logic worth testing: the motor-board protocol, the belt safety rules,
-workouts, programs, routes, calories and the shared workout record. The `app` module is the Android side: USB,
+the treadmill simulator, workouts, programs, routes, calories and the shared workout record. The `app` module is the Android side: USB,
 Bluetooth, the hub link, and the screens, drawn with plain Android Canvas (no AppCompat or Compose) so it runs well
 on an old console.
 

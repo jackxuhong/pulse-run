@@ -19,5 +19,10 @@ A treadmill can hurt someone. These rules live in one place, `core/.../BeltContr
 - **Lost connection.** If the motor board stops answering, the workout pauses and the app reconnects.
 - **No firmware commands.** The app refuses to build the board's update or bootloader commands.
 - **Outside apps can't drive the belt.** The Bluetooth fitness service only reports; it offers no control.
+- **The simulator never stands in for a real board by itself.** On *Automatic* a plugged-in motor board always wins,
+  and once a board has been seen the app never falls back to the simulator in that run. Choosing *Simulator* while a
+  board is plugged in asks first. Switching treadmills pauses the run and clears what the old one was told, so the new
+  one only moves after Resume or Start. The simulator's own tests drive it through these same rules (safety key,
+  console STOP, runaway belt).
 
 Always use the treadmill's own safety key clip. The app is an aid, not a replacement for it.

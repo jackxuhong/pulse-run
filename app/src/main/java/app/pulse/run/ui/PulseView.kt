@@ -50,11 +50,13 @@ class PulseView(ctx: Context, val engine: Engine, val host: Host) : View(ctx) {
 
     /** Shows the workout while one is set up or running, and its summary when it ends. */
     private fun followEngine() {
+        // The simulator's panel may sit over a workout, so it can be used mid-run.
+        val simOverWorkout = current is SimulatorScreen && workout in stack
         when (engine.state) {
             Engine.State.READY, Engine.State.RUNNING, Engine.State.PAUSED, Engine.State.STOP_ASK ->
-                if (current !== workout) { home(); open(workout) }
-            Engine.State.FINISHED -> if (current === workout) { stack.removeAt(stack.size - 1); open(summary) }
-            Engine.State.IDLE -> if (current === workout) back()
+                if (current !== workout && !simOverWorkout) { home(); open(workout) }
+            Engine.State.FINISHED -> if (workout in stack) { home(); open(summary) }
+            Engine.State.IDLE -> if (workout in stack) home()
         }
     }
 

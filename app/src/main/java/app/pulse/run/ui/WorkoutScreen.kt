@@ -35,14 +35,16 @@ class WorkoutScreen(v: PulseView) : Screen(v) {
         val pill = RectF(pad, pad + 1f * u, pad + pw, pad + barH - 2f * u)
         k.rect(c, pill, if (phase == "RUNNING") Theme.ACC else Theme.PANEL_HI, pill.height() / 2)
         k.label(c, phase, pill.centerX(), pill.centerY(), 3.4f * u, if (phase == "RUNNING") Theme.ACC_INK else Theme.FG, Theme.bold, Align.CENTER)
-        k.label(c, "${s.program.name}  ·  ${s.profile.name}", pill.right + 2.5f * u, pill.centerY(), 4f * u, Theme.FG, Theme.medium,
-            maxW = k.w * 0.5f)
         val clock = when (s.phase) {
             Session.Phase.WARMUP -> formatClock((s.settings.warmupS - s.phaseSeconds).toInt())
             Session.Phase.COOLDOWN -> formatClock((s.settings.cooldownS - s.phaseSeconds).toInt())
             else -> formatClock(s.mainSeconds.toInt())
         }
         k.label(c, clock, k.w - pad, pill.centerY(), 8f * u, Theme.FG, Theme.numbers, Align.RIGHT)
+        val badgeRight = k.w - pad - k.measure(clock, 8f * u, Theme.numbers) - 3f * u
+        val titleRight = if (e.usingSimulator) SimulatorScreen.badge(v, c, badgeRight, pill.centerY(), 3.2f * u) - 2f * u else badgeRight
+        k.label(c, "${s.program.name}  ·  ${s.profile.name}", pill.right + 2.5f * u, pill.centerY(), 4f * u, Theme.FG, Theme.medium,
+            maxW = minOf(k.w * 0.5f, titleRight - pill.right - 2.5f * u).coerceAtLeast(10f * u))
 
         // Progress through a plan or route
         var top = pad + barH
@@ -113,6 +115,8 @@ class WorkoutScreen(v: PulseView) : Screen(v) {
         if (e.state == State.STOP_ASK) stopAsk(c)
         if (e.safetyAlert) alert(c, "Safety key is out", "The belt is stopped. Put the key back, then press Resume.")
         if (e.runawayAlert) alert(c, "Belt moving with no workout", "Pulse Run told the treadmill to stop. Step off and check the console.")
+        // Keep the simulator's controls in reach over the prompts, so a pulled safety key can be put back.
+        if (e.usingSimulator && e.state == State.STOP_ASK) SimulatorScreen.badge(v, c, badgeRight, pill.centerY(), 3.2f * u)
     }
 
     private fun step(units: Units) = if (units == Units.METRIC) 0.1 else 0.1609344

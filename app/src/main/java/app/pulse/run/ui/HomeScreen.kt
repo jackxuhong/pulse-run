@@ -95,7 +95,9 @@ class HomeScreen(v: PulseView) : Screen(v) {
     private fun drawStatus(c: Canvas, right: Float, cy: Float) {
         val u = k.u
         val items = ArrayList<Pair<String, Int>>()
-        items += (if (e.boardConnected) "Treadmill" else "No treadmill") to (if (e.boardConnected) Theme.OK else Theme.BAD)
+        var x = right
+        if (e.usingSimulator) x = SimulatorScreen.badge(v, c, x, cy, 3.2f * u) - 1.5f * u
+        else items += (if (e.boardConnected) "Treadmill" else "No treadmill") to (if (e.boardConnected) Theme.OK else Theme.BAD)
         val bpm = e.heartRate
         if (e.prefs.hrStrapAddress.isNotBlank() || bpm > 0) items += (if (bpm > 0) "$bpm bpm" else "Strap") to (if (bpm > 0) Theme.BAD else Theme.MUTE)
         items += when (e.hub.status) {
@@ -103,7 +105,6 @@ class HomeScreen(v: PulseView) : Screen(v) {
             HubClient.Status.UNREACHABLE -> "Hub offline" to Theme.ACC
             HubClient.Status.NOT_SET -> "No hub set" to Theme.MUTE
         }
-        var x = right
         for ((label, color) in items.reversed()) {
             val tw = k.measure(label, 3.2f * u, Theme.medium)
             val r = RectF(x - tw - 7f * u, cy - 3.2f * u, x, cy + 3.2f * u)

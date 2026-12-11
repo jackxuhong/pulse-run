@@ -24,16 +24,7 @@ import app.pulse.run.core.FitPro.Field
  * sleeps, and read its speed and incline limits. A SecurityBlock reply at any time triggers an unlock, at most every
  * few seconds. If the board stops answering, the device is closed and opened again.
  */
-class UsbBoard(private val ctx: Context, private val listener: Listener) {
-
-    interface Listener {
-        /** Called on the board thread. Must be quick. */
-        fun commands(reading: BeltControl.Reading?, nowMs: Long): BeltControl.Output
-        fun onReading(reading: BeltControl.Reading, nowMs: Long)
-        fun onLimits(limits: BeltControl.Limits)
-        fun onConnection(connected: Boolean, detail: String)
-        fun onEvents(events: List<BeltControl.Event>)
-    }
+class UsbBoard(private val ctx: Context, private val listener: Board.Listener) : Board {
 
     private val usb = ctx.getSystemService(Context.USB_SERVICE) as UsbManager
     @Volatile private var running = false
@@ -52,21 +43,21 @@ class UsbBoard(private val ctx: Context, private val listener: Listener) {
         override fun onReceive(c: Context, i: Intent) { permissionAsked = false }
     }
 
-    fun start() {
+    override fun start() {
         if (running) return
         running = true
         ctx.registerReceiver(permissionReceiver, IntentFilter(ACTION_PERMISSION))
         thread = Thread({ loop() }, "pulse-board").apply { isDaemon = true; start() }
     }
 
-    fun stop() {
+    override fun stop() {
         running = false
         thread?.interrupt()
         thread = null
         try { ctx.unregisterReceiver(permissionReceiver) } catch (e: Exception) {}
     }
 
-    private fun findDevice(): UsbDevice? = usb.deviceList.values.firstOrNull { it.vendorId == VID && it.productId == PID }
+    private fun findDevice(): UsbDevice? = find(usb)
 
     private fun loop() {
         var reading: BeltControl.Reading? = null
@@ -224,6 +215,13 @@ class UsbBoard(private val ctx: Context, private val listener: Listener) {
     private fun sleep(ms: Long) { try { Thread.sleep(ms) } catch (e: InterruptedException) { running = false } }
 
     companion object {
+        /** True when a motor board is plugged in, whether or not the app may open it yet. */
+        fun isPlugged(ctx: Context): Boolean = try {
+            find(ctx.getSystemService(Context.USB_SERVICE) as UsbManager) != null
+        } catch (e: Exception) { false }
+
+        private fun find(usb: UsbManager): UsbDevice? = usb.deviceList.values.firstOrNull { it.vendorId == VID && it.productId == PID }
+
         const val VID = 0x213C
         const val PID = 0x0002
         const val POLL_MS = 200L

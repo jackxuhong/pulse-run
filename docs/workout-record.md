@@ -10,6 +10,8 @@ Every Pulse app sends finished workouts to Pulse Hub in one format, `pulse.worko
 | `POST /api/v1/workouts` | Takes one record. The hub keys on `id`, so sending the same record twice is harmless. Replies 200/201 when stored, 409 when it already has it. |
 
 Apps always start the connection. Guest workouts, and workouts of people kept on one device only, are never sent.
+Runs done on Pulse Run's built-in treadmill simulator carry `"simulated": true`. They stay on the device unless
+*Simulator runs to the hub* is switched on in its settings, and the hub should keep them out of real history.
 
 ## Record
 
@@ -22,6 +24,7 @@ Apps always start the connection. Guest workouts, and workouts of people kept on
   "device": "treadmill",
   "person": {"id": "7", "name": "Sam"},
   "activity": "treadmill",
+  "simulated": false,
   "program": {"kind": "plan", "name": "Hills"},
   "started_at_ms": 1765400000000,
   "device_time_ms": 1765403600000,

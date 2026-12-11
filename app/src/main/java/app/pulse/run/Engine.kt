@@ -5,6 +5,8 @@ import android.os.Handler
 import android.os.Looper
 import app.pulse.run.ble.FtmsServer
 import app.pulse.run.ble.HrStrap
+import app.pulse.run.board.Board
+import app.pulse.run.board.SimBoard
 import app.pulse.run.board.UsbBoard
 import app.pulse.run.core.BeltControl
 import app.pulse.run.core.Json
@@ -12,6 +14,8 @@ import app.pulse.run.core.Outbox
 import app.pulse.run.core.Profile
 import app.pulse.run.core.Program
 import app.pulse.run.core.Session
+import app.pulse.run.core.SimTreadmill
+import app.pulse.run.core.TreadmillChooser
 import app.pulse.run.core.WorkoutRecord
 import app.pulse.run.hub.HubClient
 import app.pulse.run.hub.LivePublisher
@@ -55,7 +59,18 @@ class Engine(private val ctx: Context) {
     val ftms = FtmsServer(ctx)
     val hub = HubClient(prefs, outbox) { reloadProfiles(); changed() }
     val live = LivePublisher()
-    private val board = UsbBoard(ctx, boardListener())
+
+    // The treadmill in use: the motor board or the simulator, picked by [chooser] and checked every second.
+    private var chooser = TreadmillChooser(prefs.treadmillSource, System.currentTimeMillis())
+    private var board: Board? = null
+    @Volatile private var boardGen = 0
+    /** The simulator, while it is the treadmill in use; null otherwise. */
+    @Volatile var simulator: SimTreadmill? = null; private set
+    val usingSimulator get() = simulator != null
+    /** True when a motor board is plugged in, whether or not it is the one in use. */
+    var boardPlugged = false; private set
+    private var sessionSimulated = false
+    var lastSavedSimulated = false; private set
 
     var profiles = prefs.profiles; private set
 
@@ -65,7 +80,8 @@ class Engine(private val ctx: Context) {
     fun startServices() {
         reloadProfiles()
         profiles.find(prefs.lastPerson)?.let { person = it }
-        board.start()
+        chooser = TreadmillChooser(prefs.treadmillSource, System.currentTimeMillis())
+        checkTreadmill()
         hr.use(prefs.hrStrapAddress)
         if (prefs.ftmsEnabled) ftms.start()
         configureLive()
@@ -78,7 +94,10 @@ class Engine(private val ctx: Context) {
     fun stopServices() {
         main.removeCallbacks(ticker)
         synchronized(lock) { belt.pause() }
-        board.stop()
+        board?.stop()
+        board = null
+        simulator = null
+        boardGen++
         hr.disconnect()
         ftms.stop()
         hub.stop()
@@ -123,6 +142,7 @@ class Engine(private val ctx: Context) {
         if (!ok) { changed(); return }
         // The workout begins now, not when it was chosen.
         session = Session(s.profile, s.program, s.device, System.currentTimeMillis(), s.settings)
+        sessionSimulated = usingSimulator
         state = State.RUNNING
         lastTickMs = 0
         changed()
@@ -222,9 +242,11 @@ class Engine(private val ctx: Context) {
         state = State.FINISHED
         stopAskLeft = 0
         if (s.isWorthSaving()) {
-            val upload = !s.profile.isGuest && !s.profile.local
-            outbox.save(WorkoutRecord.id(s.device, s.startedAtMs), Json.write(WorkoutRecord.build(s, appVersion())), upload)
+            // Runs on the simulator are kept here and marked, and only go to the hub when that is switched on.
+            val upload = !s.profile.isGuest && !s.profile.local && (!sessionSimulated || prefs.simRunsToHub)
+            outbox.save(WorkoutRecord.id(s.device, s.startedAtMs), Json.write(WorkoutRecord.build(s, appVersion(), sessionSimulated)), upload)
             lastSavedUploads = upload
+            lastSavedSimulated = sessionSimulated
             lastSaved = s
             if (upload) hub.sync()
         } else {
@@ -255,8 +277,10 @@ class Engine(private val ctx: Context) {
         val dt = if (lastTickMs == 0L) 1.0 else (now - lastTickMs) / 1000.0
         lastTickMs = now
         tickCount++
+        checkTreadmill()
         val r = reading
         val s = session
+        if (s != null && usingSimulator && (state == State.RUNNING || state == State.STOP_ASK || state == State.PAUSED)) sessionSimulated = true
 
         if (s != null && (state == State.RUNNING || state == State.STOP_ASK || state == State.PAUSED)) {
             val moving = (r?.actualKph ?: 0.0) > 0.3 && r?.mode == app.pulse.run.core.FitPro.Mode.RUNNING
@@ -334,20 +358,74 @@ class Engine(private val ctx: Context) {
         changed()
     }
 
-    private fun boardListener() = object : UsbBoard.Listener {
+    // ---- which treadmill
+
+    /**
+     * Picks the treadmill to drive and switches when the choice changes. With the setting on Auto, a motor board
+     * that is plugged in always wins over the simulator.
+     */
+    private fun checkTreadmill() {
+        boardPlugged = UsbBoard.isPlugged(ctx)
+        val use = chooser.decide(boardPlugged, System.currentTimeMillis())
+        val current = when {
+            board == null -> null
+            simulator != null -> TreadmillChooser.Use.SIMULATOR
+            else -> TreadmillChooser.Use.BOARD
+        }
+        if (use != current) switchTo(use)
+    }
+
+    private fun switchTo(use: TreadmillChooser.Use) {
+        // Never carry a moving belt across: pause the workout, and forget everything the old treadmill was told, so the
+        // new one only moves after an explicit Resume or Start.
+        if (state == State.RUNNING || state == State.STOP_ASK) pause()
+        board?.stop()
+        boardGen++
+        reading = null
+        boardConnected = false
+        synchronized(lock) { belt.pause(); belt.resync(); belt.setLimits(BeltControl.Limits.DEFAULT) }
+        val listener = boardListener(boardGen)
+        if (use == TreadmillChooser.Use.SIMULATOR) {
+            val sim = SimTreadmill(System.currentTimeMillis())
+            simulator = sim
+            board = SimBoard(sim, listener)
+            boardDetail = "Simulated treadmill"
+        } else {
+            simulator = null
+            board = UsbBoard(ctx, listener)
+            boardDetail = "Looking for the motor board"
+        }
+        board?.start()
+        changed()
+    }
+
+    /** The Treadmill setting. Not changed during a workout; returns false then. */
+    fun setTreadmillSource(source: TreadmillChooser.Source): Boolean {
+        if (state == State.RUNNING || state == State.PAUSED || state == State.STOP_ASK) return false
+        prefs.treadmillSource = source
+        chooser = TreadmillChooser(source, System.currentTimeMillis())
+        checkTreadmill()
+        changed()
+        return true
+    }
+
+    /** Callbacks from one board; [gen] lets the callbacks of a board that has been switched away be ignored. */
+    private fun boardListener(gen: Int) = object : Board.Listener {
+        private val current get() = gen == boardGen
         override fun commands(reading: BeltControl.Reading?, nowMs: Long): BeltControl.Output {
-            if (reading == null) return BeltControl.Output(emptyList(), emptyList())
+            if (reading == null || !current) return BeltControl.Output(emptyList(), emptyList())
             val active = state == State.RUNNING || state == State.STOP_ASK
             return synchronized(lock) { belt.tick(reading, nowMs, active) }
         }
-        override fun onReading(reading: BeltControl.Reading, nowMs: Long) { this@Engine.reading = reading }
-        override fun onLimits(limits: BeltControl.Limits) { synchronized(lock) { belt.setLimits(limits) } }
+        override fun onReading(reading: BeltControl.Reading, nowMs: Long) { if (current) this@Engine.reading = reading }
+        override fun onLimits(limits: BeltControl.Limits) { if (current) synchronized(lock) { belt.setLimits(limits) } }
         override fun onConnection(connected: Boolean, detail: String) {
+            if (!current) return
             boardConnected = connected
             boardDetail = detail
             if (!connected) { reading = null; synchronized(lock) { belt.resync() } }
-            main.post { if (!connected && state == State.RUNNING) pause(); changed() }
+            main.post { if (current && !connected && state == State.RUNNING) pause(); changed() }
         }
-        override fun onEvents(events: List<BeltControl.Event>) { main.post { this@Engine.onEvents(events) } }
+        override fun onEvents(events: List<BeltControl.Event>) { main.post { if (current) this@Engine.onEvents(events) } }
     }
 }

@@ -26,6 +26,7 @@ class SummaryScreen(v: PulseView) : Screen(v) {
         val note = when {
             s == null -> "Too short to save."
             s.profile.isGuest -> "Saved on this treadmill. Guest runs are not sent to the hub."
+            e.lastSavedSimulated && !e.lastSavedUploads -> "A simulator run, saved on this treadmill only (see Settings to send these to the hub)."
             s.profile.local -> "Saved on this treadmill for ${s.profile.name}."
             e.hub.pending == 0 -> "Saved and sent to the hub."
             else -> "Saved. It will go to the hub when the hub can be reached."

@@ -13,7 +13,8 @@ object WorkoutRecord {
 
     fun id(device: String, startedAtMs: Long) = "run-$device-$startedAtMs"
 
-    fun build(s: Session, appVersion: String): MutableMap<String, Any?> {
+    /** [simulated] marks a run done on the built-in treadmill simulator, so the hub can keep it out of real history. */
+    fun build(s: Session, appVersion: String, simulated: Boolean = false): MutableMap<String, Any?> {
         val main = linkedMapOf<String, Any?>(
             "format" to FORMAT,
             "id" to id(s.device, s.startedAtMs),
@@ -22,6 +23,7 @@ object WorkoutRecord {
             "device" to s.device,
             "person" to linkedMapOf("id" to s.profile.id, "name" to s.profile.name),
             "activity" to "treadmill",
+            "simulated" to simulated,
             "program" to linkedMapOf("kind" to s.program.kind, "name" to s.program.name),
             "started_at_ms" to s.startedAtMs,
             "device_time_ms" to null,  // filled in at upload
@@ -60,7 +62,7 @@ object WorkoutRecord {
 
     /** A one-line summary for the history list, read back from a stored record. */
     data class Summary(val id: String, val personId: String, val personName: String, val program: String, val startedAtMs: Long,
-                       val durationS: Long, val distanceM: Long, val kcal: Long, val avgHr: Int?)
+                       val durationS: Long, val distanceM: Long, val kcal: Long, val avgHr: Int?, val simulated: Boolean = false)
 
     fun summary(json: String): Summary? {
         val m = try { Json.parse(json).asMap() } catch (e: Json.ParseException) { return null }
@@ -75,6 +77,7 @@ object WorkoutRecord {
             distanceM = m["distance_m"].asDouble()?.toLong() ?: 0,
             kcal = m["calories_kcal"].asDouble()?.toLong() ?: 0,
             avgHr = m["hr"].asMap()["avg"].asDouble()?.toInt(),
+            simulated = m["simulated"] == true,
         )
     }
 }

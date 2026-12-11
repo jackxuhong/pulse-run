@@ -2,6 +2,7 @@ package app.pulse.run.ui
 
 import android.graphics.Canvas
 import android.graphics.RectF
+import app.pulse.run.core.TreadmillChooser
 import app.pulse.run.core.Units
 import app.pulse.run.ui.Kit.Align
 
@@ -59,13 +60,17 @@ class SettingsScreen(v: PulseView) : Screen(v) {
                     s.toDoubleOrNull()?.let { p.easyKmh = if (units == Units.METRIC) it else it * 1.609344 }
                 }
             },
+            Row("Treadmill", treadmillText()) { chooseTreadmill() },
+            Row("Simulator runs to the hub", if (p.simRunsToHub) "On, marked as simulated" else "Off, kept here") {
+                p.simRunsToHub = !p.simRunsToHub; v.invalidate()
+            },
             Row("Start when the treadmill turns on", if (p.startOnBoot) "On" else "Off") { p.startOnBoot = !p.startOnBoot; v.invalidate() },
             Row("Treadmill limits", "%.1f to %.1f %s, %.0f to %.0f %%".format(units.speed(e.belt.limits.minKph), units.speed(e.belt.limits.maxKph),
                 units.speedLabel(), e.belt.limits.minGrade, e.belt.limits.maxGrade)) {},
             Row("Version", "Pulse Run ${e.appVersion()}") {},
         )
         val cols = if (k.wide) 2 else 1
-        val gap = 1.5f * u
+        val gap = 1.2f * u
         val colW = (k.w - 2 * pad - (cols - 1) * 2f * u) / cols
         val perCol = (rows.size + cols - 1) / cols
         val rowH = minOf(11f * u, (k.h - top - pad - (perCol - 1) * gap) / perCol)
@@ -79,6 +84,34 @@ class SettingsScreen(v: PulseView) : Screen(v) {
             k.label(c, r.label, rr.left + 2.5f * u, rr.centerY(), minOf(3.6f * u, rowH * 0.34f), Theme.FG, Theme.medium, maxW = rr.width() * 0.5f)
             k.label(c, r.value, rr.right - 2.5f * u, rr.centerY(), minOf(3.2f * u, rowH * 0.3f), Theme.ACC, align = Align.RIGHT, maxW = rr.width() * 0.46f)
             k.hit(rr, action = r.action)
+        }
+    }
+}
+
+private fun SettingsScreen.treadmillText(): String {
+    val using = if (e.usingSimulator) "simulator" else if (e.boardConnected) "motor board connected" else "motor board"
+    return when (e.prefs.treadmillSource) {
+        TreadmillChooser.Source.AUTO -> "Automatic ($using)"
+        TreadmillChooser.Source.BOARD -> "Motor board only" + if (!e.boardConnected) " (not found)" else ""
+        TreadmillChooser.Source.SIMULATOR -> "Simulator"
+    }
+}
+
+private fun SettingsScreen.chooseTreadmill() {
+    val sources = listOf(TreadmillChooser.Source.AUTO, TreadmillChooser.Source.BOARD, TreadmillChooser.Source.SIMULATOR)
+    val names = listOf(
+        "Automatic: the motor board when one is plugged in, the simulator otherwise",
+        "Motor board only",
+        "Simulator, for trying the app without a treadmill",
+    )
+    v.host.choose("Which treadmill", names) { i ->
+        val src = sources[i]
+        if (src == TreadmillChooser.Source.SIMULATOR && e.boardPlugged) {
+            v.host.confirm("Use the simulator?",
+                "A motor board is plugged in. While the simulator is on, Pulse Run won't drive or watch the real belt, " +
+                    "and its runaway alarm won't cover it.", "Use the simulator") { e.setTreadmillSource(src) }
+        } else {
+            e.setTreadmillSource(src)
         }
     }
 }

@@ -29,12 +29,12 @@ class Outbox(root: File, private val keep: Int = 1000) {
 
     fun markSent(f: File) { f.delete() }
 
-    /** Puts workouts of a profile that has just been promoted to the hub into the outbox. */
+    /** Puts workouts of a profile that has just been promoted to the hub into the outbox. Simulator runs stay out. */
     fun queueHistoryFor(personId: String, rewrite: (String) -> String) {
         for (f in history()) {
             val text = f.readText()
             val s = WorkoutRecord.summary(text) ?: continue
-            if (s.personId == personId) writeAtomic(File(outboxDir, f.name), rewrite(text))
+            if (s.personId == personId && !s.simulated) writeAtomic(File(outboxDir, f.name), rewrite(text))
         }
     }
 

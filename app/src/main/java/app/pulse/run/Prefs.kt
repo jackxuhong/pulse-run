@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import app.pulse.run.core.ProfileBook
 import app.pulse.run.core.Session
+import app.pulse.run.core.TreadmillChooser
 import app.pulse.run.core.Units
 
 /** Device settings. Nothing here is filled in by default except harmless values: the hub address is set on the device. */
@@ -31,6 +32,16 @@ class Prefs(ctx: Context) {
     var ftmsEnabled: Boolean
         get() = sp.getBoolean("ftms", true)
         set(v) = sp.edit().putBoolean("ftms", v).apply()
+
+    /** Which treadmill to drive: the motor board, the simulator, or the board when there is one (the default). */
+    var treadmillSource: TreadmillChooser.Source
+        get() = TreadmillChooser.Source.of(sp.getString("treadmill", null))
+        set(v) = sp.edit().putString("treadmill", v.code).apply()
+
+    /** Whether runs done on the simulator go to the hub (marked as simulated). Off, so test runs stay out of history. */
+    var simRunsToHub: Boolean
+        get() = sp.getBoolean("sim_to_hub", false)
+        set(v) = sp.edit().putBoolean("sim_to_hub", v).apply()
 
     var startOnBoot: Boolean
         get() = sp.getBoolean("boot", true)
