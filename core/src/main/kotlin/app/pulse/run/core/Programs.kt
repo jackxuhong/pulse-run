@@ -1,0 +1,133 @@
+package app.pulse.run.core
+
+/** What the program asks for at a moment of the main part. Pace is a suggestion only; incline is driven. */
+data class Target(val inclinePct: Double, val suggestKmh: Double?, val label: String)
+
+/** A stretch of a guided plan. [paceFactor] scales the runner's easy pace into a suggestion. */
+data class Step(val seconds: Int, val inclinePct: Double, val paceFactor: Double, val label: String)
+
+sealed class Program {
+    abstract val kind: String
+    abstract val name: String
+
+    /** Guidance for the main part, or null when the runner drives everything. */
+    abstract fun target(mainSeconds: Double, mainDistanceM: Double, easyKmh: Double): Target?
+
+    /** True once the main part is complete and cool-down should start. */
+    abstract fun isComplete(mainSeconds: Double, mainDistanceM: Double): Boolean
+
+    /** 0..1 progress through the main part, or null when open-ended. */
+    abstract fun progress(mainSeconds: Double, mainDistanceM: Double): Double?
+
+    object FreeRun : Program() {
+        override val kind = "free"
+        override val name = "Free run"
+        override fun target(mainSeconds: Double, mainDistanceM: Double, easyKmh: Double): Target? = null
+        override fun isComplete(mainSeconds: Double, mainDistanceM: Double) = false
+        override fun progress(mainSeconds: Double, mainDistanceM: Double): Double? = null
+    }
+
+    class Plan(override val name: String, val steps: List<Step>) : Program() {
+        override val kind = "plan"
+        val totalSeconds = steps.sumOf { it.seconds }
+
+        fun stepAt(t: Double): Pair<Int, Step>? {
+            var acc = 0
+            steps.forEachIndexed { i, s -> acc += s.seconds; if (t < acc) return i to s }
+            return null
+        }
+
+        override fun target(mainSeconds: Double, mainDistanceM: Double, easyKmh: Double): Target? {
+            val (_, s) = stepAt(mainSeconds) ?: return null
+            return Target(s.inclinePct, easyKmh * s.paceFactor, s.label)
+        }
+
+        override fun isComplete(mainSeconds: Double, mainDistanceM: Double) = mainSeconds >= totalSeconds
+        override fun progress(mainSeconds: Double, mainDistanceM: Double) = (mainSeconds / totalSeconds).coerceIn(0.0, 1.0)
+    }
+
+    class RouteRun(val route: Route) : Program() {
+        override val kind = "route"
+        override val name = route.name
+        override fun target(mainSeconds: Double, mainDistanceM: Double, easyKmh: Double) =
+            Target(route.gradeAt(mainDistanceM), null, "%.1f km to go".format((route.lengthM - mainDistanceM).coerceAtLeast(0.0) / 1000))
+        override fun isComplete(mainSeconds: Double, mainDistanceM: Double) = mainDistanceM >= route.lengthM
+        override fun progress(mainSeconds: Double, mainDistanceM: Double) = (mainDistanceM / route.lengthM).coerceIn(0.0, 1.0)
+    }
+}
+
+/**
+ * The built-in plans, named to match Pulse Ride. Each is built for a length in minutes and a level from 1 to 5, which
+ * sets how steep the hills are. Inclines stay within 0..12 % here and are clamped again to the board's own limits.
+ */
+object Plans {
+    val names = listOf("Hills", "Intervals", "Pyramid", "Long climb")
+
+    fun build(name: String, minutes: Int, level: Int): Program.Plan {
+        val total = minutes.coerceIn(10, 120) * 60
+        val lv = level.coerceIn(1, 5)
+        val steps = when (name) {
+            "Hills" -> hills(total, lv)
+            "Intervals" -> intervals(total, lv)
+            "Pyramid" -> pyramid(total, lv)
+            "Long climb" -> longClimb(total, lv)
+            else -> throw IllegalArgumentException("unknown plan $name")
+        }
+        return Program.Plan(name, fit(steps, total))
+    }
+
+    private fun peak(level: Int) = 2.0 + 2.0 * level  // 4 % at level 1 up to 12 % at level 5
+
+    private fun hills(total: Int, lv: Int): List<Step> {
+        val out = ArrayList<Step>()
+        while (out.sumOf { it.seconds } < total) {
+            out += Step(120, 1.0, 1.0, "Flat")
+            out += Step(120, peak(lv), 0.85, "Hill")
+        }
+        return out
+    }
+
+    private fun intervals(total: Int, lv: Int): List<Step> {
+        val out = ArrayList<Step>()
+        val fast = 1.25 + 0.05 * lv
+        while (out.sumOf { it.seconds } < total) {
+            out += Step(120, 1.0, 1.0, "Easy")
+            out += Step(60, 1.0, fast, "Fast")
+        }
+        return out
+    }
+
+    private fun pyramid(total: Int, lv: Int): List<Step> {
+        val levels = 9
+        val up = (0 until levels).map { 1.0 + (peak(lv) - 1.0) * it / (levels - 1) }
+        val inclines = up + up.dropLast(1).reversed()
+        val each = total / inclines.size
+        return inclines.mapIndexed { i, g -> Step(each, round1(g), if (i < levels) 0.95 else 1.0, if (i < levels - 1) "Up" else if (i == levels - 1) "Top" else "Down") }
+    }
+
+    private fun longClimb(total: Int, lv: Int): List<Step> {
+        val stepS = 60
+        val n = total / stepS
+        val climbFor = (n * 0.75).toInt().coerceAtLeast(1)
+        return (0 until n).map { i ->
+            if (i < climbFor) Step(stepS, round1(0.5 + (peak(lv) - 0.5) * i / climbFor), 0.9, "Climb")
+            else Step(stepS, peak(lv), 0.85, "Hold")
+        }
+    }
+
+    /** Trims or stretches the last step so the plan is exactly [total] seconds. */
+    private fun fit(steps: List<Step>, total: Int): List<Step> {
+        val out = ArrayList<Step>()
+        var acc = 0
+        for (s in steps) {
+            if (acc >= total) break
+            val take = minOf(s.seconds, total - acc)
+            out += s.copy(seconds = take)
+            acc += take
+        }
+        if (acc < total && out.isNotEmpty()) out[out.size - 1] = out.last().copy(seconds = out.last().seconds + total - acc)
+        return out
+    }
+
+    private fun round1(v: Double) = Math.round(v * 10) / 10.0
+}

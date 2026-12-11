@@ -1,0 +1,23 @@
+# Safety
+
+A treadmill can hurt someone. These rules live in one place, `core/.../BeltControl.kt`, and have unit tests.
+
+- **The belt never starts by itself.** It starts only on Start (on screen or the console's START key), at the
+  warm-up speed.
+- **Gentle speed-up.** Speed rises at most 0.5 km/h each second. It may drop at once.
+- **Board limits.** Speed and incline are kept inside the limits the motor board reports, and those readings are
+  themselves kept inside sane bounds.
+- **STOP on the console always stops the belt.** The app then asks: Resume, Cool down or End.
+- **Stop on screen slows first.** It eases to cool-down pace and asks the same question. Pressing Stop again, or
+  giving no answer for 60 seconds, stops the belt.
+- **Pause stops the belt.**
+- **Safety key.** When the key is pulled, the belt stops, no speed is sent, and Resume stays off until the key has
+  been back for 3 seconds.
+- **Runaway belt.** If the belt keeps moving faster than 0.3 km/h for 3 seconds with no workout running, the app
+  tells the board to stop, again every second, and shows an alarm.
+- **Cool-down only slows the belt.** It never speeds it up.
+- **Lost connection.** If the motor board stops answering, the workout pauses and the app reconnects.
+- **No firmware commands.** The app refuses to build the board's update or bootloader commands.
+- **Outside apps can't drive the belt.** The Bluetooth fitness service only reports; it offers no control.
+
+Always use the treadmill's own safety key clip. The app is an aid, not a replacement for it.
