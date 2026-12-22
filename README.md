@@ -88,7 +88,9 @@ on an old console.
 ## Talking to the hub
 
 Pulse Run always starts the connection; the hub never calls in. See
-[docs/workout-record.md](docs/workout-record.md) for the record it sends and the two endpoints it uses.
+[Pulse Home](https://github.com/jackxuhong/pulse-home) for the
+[record it sends](https://github.com/jackxuhong/pulse-home/blob/main/architecture/workout-record.md) and
+[how a device works with the hub](https://github.com/jackxuhong/pulse-home/blob/main/architecture/device-integration.md).
 
 ## Credits
 
