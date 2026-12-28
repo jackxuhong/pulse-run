@@ -26,8 +26,32 @@ jobs:
       - name: Unit tests
         run: ./gradlew --no-daemon :core:test
 
+      # Pull requests from forks and Dependabot can't read the secrets, so those builds use a throwaway debug key.
+      # Anything else must have the real key, or the build stops here.
+      - name: Get the signing key
+        if: >-
+          github.event_name != 'pull_request' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PULSE_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "::error::The PULSE_KEYSTORE_BASE64 secret is missing"; exit 1; }
+          printf %s "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/pulse-run-release.jks"
+          echo "PULSE_KEYSTORE=$RUNNER_TEMP/pulse-run-release.jks" >> "$GITHUB_ENV"
+
       - name: Build the APK
+        env:
+          PULSE_KEYSTORE_PASSWORD: ${{ secrets.PULSE_KEYSTORE_PASSWORD }}
         run: ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease
+
+      # A build with any other key could not be installed over the app on the console.
+      - name: Check the APK is signed with the release key
+        if: env.PULSE_KEYSTORE != ''
+        run: |
+          signer="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          "$signer" verify --print-certs app/build/outputs/apk/release/app-release.apk > signer.txt
+          cat signer.txt
+          grep -q "certificate SHA-256 digest: 16e80ddf47de1b820a734ad9e9ffeaa19fb6c5b1c0f3a645ea4f04678ba1f084" signer.txt
 
       - name: Name the APK
         run: |

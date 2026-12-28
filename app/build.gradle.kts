@@ -11,15 +11,26 @@ android {
         applicationId = "app.pulse.run"
         minSdk = 24          // Android 7.0, the treadmill console
         targetSdk = 28       // keeps the console's older Bluetooth and storage rules
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.1.1"
+    }
+
+    // The one key every real build is signed with, so updates install over each other. See README, "Signing".
+    val keystore = System.getenv("PULSE_KEYSTORE").orEmpty()
+    signingConfigs {
+        if (keystore.isNotEmpty()) create("release") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("PULSE_KEYSTORE_PASSWORD")
+            keyAlias = "pulse-run"
+            keyPassword = storePassword
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Signed with the debug key unless you set up your own; see README.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without the key (a fork, or a quick local build) it falls back to this machine's debug key.
+            signingConfig = signingConfigs.getByName(if (keystore.isNotEmpty()) "release" else "debug")
         }
     }
 

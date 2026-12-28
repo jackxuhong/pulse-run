@@ -36,8 +36,10 @@ Download the APK from the latest build (Actions, then the newest run, then *puls
 install it on the console with `adb install pulse-run-*.apk`. Plug in the motor board's USB cable and tick
 *Always open Pulse Run* when Android asks.
 
-Release builds are signed with the debug key so they install without extra setup. To use your own key, add a
-`signingConfigs` block in `app/build.gradle.kts`; never commit the keystore.
+To update, install the newer APK over the old one with `adb install -r pulse-run-*.apk`; everything on the console is
+kept. Builds up to and including commit `5580d5f` each had a different key, so moving on from one of those needs one
+uninstall: follow [the update steps](https://github.com/jackxuhong/pulse-home/blob/main/operations/devices.md#pulse-run-update)
+first, because uninstalling deletes the runs on the console.
 
 ## Try it without a treadmill (Android emulator on a Mac)
 
@@ -84,6 +86,17 @@ The `core` module is plain Kotlin and holds the logic worth testing: the motor-b
 the treadmill simulator, workouts, programs, routes, calories and the shared workout record. The `app` module is the Android side: USB,
 Bluetooth, the hub link, and the screens, drawn with plain Android Canvas (no AppCompat or Compose) so it runs well
 on an old console.
+
+### Signing
+
+Android only installs an update signed with the same key as the installed app, so every build on GitHub uses one release
+key, and the build fails if the APK has any other. The key is in two repository secrets, `PULSE_KEYSTORE_BASE64` and
+`PULSE_KEYSTORE_PASSWORD`. **Keep a backup of both outside GitHub:** secrets can't be read back, and without the key
+every console needs an uninstall again. Never commit the keystore.
+
+A local build uses your own debug key unless `PULSE_KEYSTORE` (path to the keystore) and `PULSE_KEYSTORE_PASSWORD` are
+set. In a fork, set the two secrets to your own key (alias `pulse-run`) and put its fingerprint in
+`.github/workflows/build.yml`.
 
 ## Talking to the hub
 

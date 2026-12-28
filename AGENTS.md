@@ -46,4 +46,5 @@ Keep it that way:
 - It must work with the hub unreachable: save on the device first, then send from the outbox.
 - The hub and outside apps never control the treadmill.
 - Try changes on the built-in simulator. Say clearly when something hasn't been tried on the real treadmill.
-- Never commit a keystore.
+- Never commit a keystore, and never change the signing key or its fingerprint in the workflow: consoles could then
+  update only by uninstalling, which deletes their runs. See "Signing" in the README.
