@@ -19,6 +19,17 @@ sealed class Program {
     /** 0..1 progress through the main part, or null when open-ended. */
     abstract fun progress(mainSeconds: Double, mainDistanceM: Double): Double?
 
+    /** How far the main part goes: metres for a route, seconds for a plan, or null when open-ended. */
+    open val length: Double? = null
+    val byDistance get() = this is RouteRun
+
+    /** The incline at [pos] along the main part, in the unit of [length]; level before the start and after the end. */
+    fun inclineAt(pos: Double): Double =
+        if (pos < 0 || pos >= (length ?: 0.0)) 0.0 else target(pos, pos, 1.0)?.inclinePct ?: 0.0
+
+    /** The steepest it gets, so a chart can keep one scale. */
+    val maxIncline: Double by lazy { length?.let { l -> (0 until 500).maxOf { inclineAt(l * it / 500) } } ?: 0.0 }
+
     object FreeRun : Program() {
         override val kind = "free"
         override val name = "Free run"
@@ -30,6 +41,7 @@ sealed class Program {
     class Plan(override val name: String, val steps: List<Step>) : Program() {
         override val kind = "plan"
         val totalSeconds = steps.sumOf { it.seconds }
+        override val length = totalSeconds.toDouble()
 
         fun stepAt(t: Double): Pair<Int, Step>? {
             var acc = 0
@@ -49,6 +61,7 @@ sealed class Program {
     class RouteRun(val route: Route) : Program() {
         override val kind = "route"
         override val name = route.name
+        override val length = route.lengthM
         override fun target(mainSeconds: Double, mainDistanceM: Double, easyKmh: Double) =
             Target(route.gradeAt(mainDistanceM), null, "%.1f km to go".format((route.lengthM - mainDistanceM).coerceAtLeast(0.0) / 1000))
         override fun isComplete(mainSeconds: Double, mainDistanceM: Double) = mainDistanceM >= route.lengthM

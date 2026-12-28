@@ -57,6 +57,21 @@ class Session(
     /** Guidance for the main part (null in free run, warm-up and cool-down). */
     fun target(): Target? = if (phase == Phase.MAIN) program.target(mainSeconds, distanceM, settings.easyKmh) else null
 
+    /**
+     * The program's incline [ahead] of now, in seconds for a plan and metres for a route, with what is left of the
+     * warm-up in front of it, and the runner's own [offset] on top. Null when nothing is planned (a free run).
+     */
+    fun inclineAhead(ahead: Double, offset: Double = 0.0): Double? {
+        val length = program.length ?: return null
+        val left = settings.warmupS - phaseSeconds
+        val pos = ahead + when (phase) {
+            Phase.WARMUP -> if (program.byDistance) -left * settings.warmupKmh / 3.6 else -left
+            Phase.MAIN -> if (program.byDistance) distanceM else mainSeconds
+            else -> return 0.0
+        }
+        return if (pos < 0 || pos >= length) 0.0 else program.inclineAt(pos) + offset
+    }
+
     fun progress(): Double? = program.progress(mainSeconds, distanceM)
 
     /**
