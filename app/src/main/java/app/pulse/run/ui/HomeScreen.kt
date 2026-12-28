@@ -48,9 +48,7 @@ class HomeScreen(v: PulseView) : Screen(v) {
             val chosen = p.id == e.person.id
             k.rect(c, r, if (chosen) Theme.ACC else if (k.isPressed(r)) Theme.LINE else Theme.PANEL)
             val ink = if (chosen) Theme.ACC_INK else Theme.FG
-            k.label(c, p.name, r.left + 2.5f * u, r.top + 5.2f * u, 4.6f * u, ink, Theme.bold, maxW = r.width() - 5f * u)
-            val sub = when { p.isGuest -> "Kept on this treadmill"; p.local -> "On this treadmill only"; else -> listOfNotNull(p.age?.let { "$it" }, p.weightKg?.let { "%.0f kg".format(it) }).joinToString(" · ").ifBlank { "From the hub" } }
-            k.label(c, sub, r.left + 2.5f * u, r.top + 10f * u, 3f * u, if (chosen) Theme.ACC_INK else Theme.MUTE, maxW = r.width() - 5f * u)
+            k.label(c, p.name, r.left + 2.5f * u, r.centerY(), 4.6f * u, ink, Theme.bold, maxW = r.width() - 5f * u)
             k.hit(r) { e.choosePerson(p) }
         }
         val add = slot()

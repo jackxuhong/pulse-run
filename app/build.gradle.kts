@@ -11,8 +11,8 @@ android {
         applicationId = "app.pulse.run"
         minSdk = 24          // Android 7.0, the treadmill console
         targetSdk = 28       // keeps the console's older Bluetooth and storage rules
-        versionCode = 5
-        versionName = "1.2.0"
+        versionCode = 6
+        versionName = "1.2.1"
     }
 
     // The one key every real build is signed with, so updates install over each other. See README, "Signing".
