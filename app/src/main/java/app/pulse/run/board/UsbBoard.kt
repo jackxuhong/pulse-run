@@ -13,6 +13,7 @@ import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.util.Log
 import app.pulse.run.core.BeltControl
+import app.pulse.run.core.BeltSense
 import app.pulse.run.core.FitPro
 import app.pulse.run.core.FitPro.Field
 
@@ -37,7 +38,9 @@ class UsbBoard(private val ctx: Context, private val listener: Board.Listener) :
     private var lastUnlockMs = 0L
     private var permissionAsked = false
 
-    private val reads = listOf(Field.KEY_OBJECT, Field.PULSE, Field.WORKOUT_MODE, Field.ACTUAL_KPH, Field.ACTUAL_INCLINE)
+    private val reads = listOf(Field.KPH, Field.DISTANCE, Field.KEY_OBJECT, Field.PULSE, Field.WORKOUT_MODE, Field.ACTUAL_KPH, Field.ACTUAL_INCLINE)
+    private val sense = BeltSense()
+    private var lastLogMs = 0L
 
     private val permissionReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) { permissionAsked = false }
@@ -92,12 +95,19 @@ class UsbBoard(private val ctx: Context, private val listener: Board.Listener) :
                     sleep(POLL_MS)
                     continue
                 }
+                val mode = v[Field.WORKOUT_MODE]!!.toInt()
+                val kph = sense.kph(mode, v[Field.ACTUAL_KPH]!!, v[Field.KPH]!!, System.currentTimeMillis())
+                if (mode == FitPro.Mode.RUNNING && now - lastLogMs >= 5000) {
+                    lastLogMs = now
+                    Log.i(TAG, "running: board speed ${v[Field.ACTUAL_KPH]}, target ${v[Field.KPH]}, used $kph, distance ${v[Field.DISTANCE]}")
+                }
                 reading = BeltControl.Reading(
-                    mode = v[Field.WORKOUT_MODE]!!.toInt(),
-                    actualKph = v[Field.ACTUAL_KPH]!!,
+                    mode = mode,
+                    actualKph = kph,
                     actualGrade = v[Field.ACTUAL_INCLINE]!!,
                     key = v[Field.KEY_OBJECT]!!.toInt(),
                     pulse = v[Field.PULSE]!!.toInt(),
+                    odometerM = v[Field.DISTANCE]!!,
                 )
                 listener.onReading(reading, System.currentTimeMillis())
                 sleep(POLL_MS)

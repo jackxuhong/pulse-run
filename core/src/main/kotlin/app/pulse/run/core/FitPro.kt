@@ -60,10 +60,11 @@ object FitPro {
     enum class Field(val id: Int, val size: Int, val scale: Double = 1.0, val signed: Boolean = false, val writable: Boolean = false) {
         KPH(0, 2, 0.01, writable = true),                 // target speed, km/h
         GRADE(1, 2, 0.01, signed = true, writable = true), // target incline, %
+        DISTANCE(6, 4),                                    // whole metres; back to 0 when the board ends a workout
         KEY_OBJECT(7, 14),
         PULSE(10, 4),                                      // byte 0 is bpm (hand grips, where fitted)
         WORKOUT_MODE(12, 1, writable = true),
-        ACTUAL_KPH(16, 2, 0.01),
+        ACTUAL_KPH(16, 2, 0.01),                           // always 0 on some boards; see BeltSense
         ACTUAL_INCLINE(17, 2, 0.01, signed = true),
         MAX_GRADE(27, 2, 0.01, signed = true),
         MIN_GRADE(28, 2, 0.01, signed = true),
