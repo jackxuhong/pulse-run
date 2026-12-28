@@ -117,3 +117,36 @@ class OutboxTest {
         assertTrue(o.pending().first().readText().contains("hub-7"))
     }
 }
+
+class InclineAheadTest {
+    private val plan = Program.Plan("p", listOf(Step(120, 1.0, 1.0, "Flat"), Step(120, 6.0, 0.85, "Hill")))
+    private val route = Program.RouteRun(Route("r", doubleArrayOf(0.0, 500.0, 1000.0), doubleArrayOf(0.0, 20.0, 20.0)))
+    private fun session(p: Program) = Session(Profile.GUEST, p, "t", 0, Session.Settings(warmupS = 60, warmupKmh = 3.6))
+
+    @Test fun aPlanComesAfterTheWarmUpAndMovesWithTime() {
+        val s = session(plan)
+        assertEquals(0.0, s.inclineAhead(30.0)!!, 0.0)
+        assertEquals(1.0, s.inclineAhead(61.0)!!, 0.0)
+        assertEquals(6.0, s.inclineAhead(185.0)!!, 0.0)
+        repeat(60 + 100) { s.tick(1.0, 6.0, 0.0, 0, true) }
+        assertEquals(1.0, s.inclineAhead(0.0)!!, 0.0)
+        assertEquals(6.0, s.inclineAhead(25.0)!!, 0.0)
+        assertEquals(7.5, s.inclineAhead(25.0, 1.5)!!, 0.0)
+        assertEquals("cool-down is level, whatever the change", 0.0, s.inclineAhead(141.0, 1.5)!!, 0.0)
+    }
+
+    @Test fun aRouteMovesWithDistance() {
+        val s = session(route)
+        assertEquals(0.0, s.inclineAhead(59.0)!!, 0.0)   // 60 s of warm-up at 1 m/s
+        assertEquals(4.0, s.inclineAhead(61.0)!!, 0.0)
+        repeat(60) { s.tick(1.0, 3.6, 0.0, 0, true) }
+        repeat(100) { s.tick(1.0, 18.0, 4.0, 0, true) }  // 500 m
+        assertEquals(500.0, s.distanceM, 6.0)
+        assertEquals(4.0, s.inclineAhead(-100.0)!!, 0.0)
+        assertEquals("a flat stretch keeps the runner's change", 1.0, s.inclineAhead(50.0, 1.0)!!, 0.0)
+        assertEquals(0.0, s.inclineAhead(600.0)!!, 0.0)
+        assertEquals(4.0, route.maxIncline, 0.0)
+    }
+
+    @Test fun aFreeRunHasNothingAhead() { assertEquals(null, session(Program.FreeRun).inclineAhead(10.0)) }
+}

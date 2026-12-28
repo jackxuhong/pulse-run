@@ -164,6 +164,7 @@ class WorkoutScreen(v: PulseView) : Screen(v) {
         if (r.height() < 8f * u) return
         k.rect(c, r, Theme.PANEL)
         val inner = RectF(r.left + 2f * u, r.top + 2f * u, r.right - 2f * u, r.bottom - 2f * u)
+        if (s.inclineAhead(0.0) != null) { planChart(c, inner, s); return }
         val rows = s.samples
         if (rows.size < 2) {
             k.label(c, if (e.state == State.READY) "Press Start, or START on the console" else "The chart fills in as you go",
@@ -201,6 +202,61 @@ class WorkoutScreen(v: PulseView) : Screen(v) {
         k.label(c, "speed", inner.left, inner.top + 1.5f * u, 2.6f * u, Theme.ACC)
         k.label(c, "incline", inner.left + 10f * u, inner.top + 1.5f * u, 2.6f * u, Theme.BLUE)
         if (hrRows.size > 1) k.label(c, "heart rate", inner.left + 21f * u, inner.top + 1.5f * u, 2.6f * u, Theme.BAD)
+    }
+
+    /**
+     * The chart of a plan or route: a marker for now a third of the way in, what was done on its left and the incline
+     * to come on its right. Plans move by time and routes by distance, so the hills keep their shape at any speed.
+     */
+    private fun planChart(c: Canvas, r: RectF, s: Session) {
+        val u = k.u
+        val h = r.height() - 4f * u  // the labels go above
+        val byDistance = s.program.byDistance
+        val ahead = if (byDistance) 1000.0 else 600.0
+        val now = r.left + r.width() / 3
+        fun x(d: Double) = (now + (r.right - now) * (d / ahead)).toFloat()
+        val rows = s.samples.map { (if (byDistance) it[5] - s.totalDistanceM else it[0] - s.activeSeconds) to it }.filter { it.first in -ahead / 2..0.0 }
+        val maxKmh = maxOf(8.0, s.maxKmh * 1.15)
+        val maxG = maxOf(6.0, s.program.maxIncline + maxOf(0.0, e.inclineOffset) + 1)
+        fun yG(g: Double) = (r.bottom - h * (g / maxG).coerceIn(0.0, 1.0)).toFloat()
+
+        // Still to come: the plan as the treadmill will follow it, with the runner's own change on top
+        val n = 200
+        val line = Path()
+        for (i in 0..n) {
+            val d = ahead * i / n
+            val y = yG(e.belt.limits.grade(s.inclineAhead(d, e.inclineOffset) ?: 0.0))
+            if (i == 0) line.moveTo(x(d), y) else line.lineTo(x(d), y)
+        }
+        val area = Path(line)
+        area.lineTo(r.right, r.bottom); area.lineTo(now, r.bottom); area.close()
+        k.fillPath(c, area, 0x334FA3FF)
+        k.path(c, line, Theme.BLUE, 0.4f * u)
+
+        // Done
+        if (rows.size > 1) {
+            val done = Path()
+            done.moveTo(x(rows.first().first), r.bottom)
+            for ((d, row) in rows) done.lineTo(x(d), yG(row[3]))
+            done.lineTo(x(rows.last().first), r.bottom)
+            done.close()
+            k.fillPath(c, done, 0x804FA3FF.toInt())
+            val hr = rows.filter { it.second[4] > 0 }
+            if (hr.size > 1) k.path(c, trace(hr.map { (d, row) -> x(d) to (r.bottom - h * ((row[4] - 50) / 150.0).coerceIn(0.0, 1.0)).toFloat() }), 0xAAFF6159.toInt(), 0.35f * u)
+            k.path(c, trace(rows.map { (d, row) -> x(d) to (r.bottom - h * (row[2] / maxKmh).coerceIn(0.0, 1.0)).toFloat() }), Theme.ACC, 0.5f * u)
+        }
+
+        k.line(c, now, r.top, now, r.bottom, Theme.FG, 0.4f * u)
+        k.label(c, "now", now + 1f * u, r.top + 1.5f * u, 2.6f * u, Theme.FG)
+        k.label(c, "speed", r.left, r.top + 1.5f * u, 2.6f * u, Theme.ACC)
+        if (rows.any { it.second[4] > 0 }) k.label(c, "heart rate", r.left + 10f * u, r.top + 1.5f * u, 2.6f * u, Theme.BAD)
+        val units = e.prefs.units
+        val far = if (byDistance) "%.1f %s".format(units.distance(ahead), units.distanceLabel()) else "${(ahead / 60).toInt()} min"
+        k.label(c, "incline, next $far", r.right, r.top + 1.5f * u, 2.6f * u, Theme.BLUE, align = Align.RIGHT)
+    }
+
+    private fun trace(points: List<Pair<Float, Float>>) = Path().apply {
+        points.forEachIndexed { i, (px, py) -> if (i == 0) moveTo(px, py) else lineTo(px, py) }
     }
 
     private fun buttons(c: Canvas, r: RectF, s: Session) {
