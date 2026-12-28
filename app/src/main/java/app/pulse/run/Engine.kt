@@ -261,6 +261,7 @@ class Engine(private val ctx: Context) {
     // ---- once a second
 
     private var lastTickMs = 0L
+    private var lastOdometerM = -1.0
     private var tickCount = 0
 
     private val ticker = object : Runnable {
@@ -280,11 +281,15 @@ class Engine(private val ctx: Context) {
         checkTreadmill()
         val r = reading
         val s = session
+        // Metres since the last tick, by the board's counter. It goes back to 0 now and then; that isn't distance.
+        val odo = r?.odometerM ?: -1.0
+        val metres = if (odo < 0) null else if (lastOdometerM < 0) 0.0 else (odo - lastOdometerM).takeIf { it in 0.0..(7 * dt + 3) } ?: 0.0
+        lastOdometerM = odo
         if (s != null && usingSimulator && (state == State.RUNNING || state == State.STOP_ASK || state == State.PAUSED)) sessionSimulated = true
 
         if (s != null && (state == State.RUNNING || state == State.STOP_ASK || state == State.PAUSED)) {
             val moving = (r?.actualKph ?: 0.0) > 0.3 && r?.mode == app.pulse.run.core.FitPro.Mode.RUNNING
-            val phaseChanged = s.tick(dt, if (moving) r!!.actualKph else 0.0, r?.actualGrade ?: 0.0, heartRate, moving || (state == State.RUNNING && !boardConnected))
+            val phaseChanged = s.tick(dt, if (moving) r!!.actualKph else 0.0, r?.actualGrade ?: 0.0, heartRate, moving || (state == State.RUNNING && !boardConnected), metres)
             if (state == State.RUNNING) {
                 applyTarget()
                 if (s.phase == Session.Phase.COOLDOWN) {
@@ -299,7 +304,7 @@ class Engine(private val ctx: Context) {
                 if (stopAskLeft <= 0) stopBeltForQuestion()
             }
         }
-        if (runawayAlert && (r == null || r.actualKph < 0.3)) runawayAlert = false
+        if (runawayAlert && (r == null || !synchronized(lock) { belt.runawayActive })) runawayAlert = false
 
         if (prefs.ftmsEnabled && s != null && state != State.IDLE) {
             ftms.publish(r?.actualKph ?: 0.0, s.totalDistanceM, r?.actualGrade ?: 0.0, heartRate, s.activeSeconds.toInt())

@@ -12,7 +12,8 @@ import app.pulse.run.core.FitPro.Mode
  *  - Mode changes travel in a frame of their own, and Running is written before any speed.
  *  - Safety key out (mode 8) is latched: the belt is stopped and no speed is written until the key has been back for
  *    [DMK_CLEAR_MS] and the app starts again.
- *  - Runaway: a belt moving with no workout running is paused, again every second, and reported.
+ *  - Runaway: a belt moving with no workout running is paused, again every second, and reported. The speed and the
+ *    board's distance counter are both watched, because some boards never report a speed.
  *  - The console's STOP key stops the belt (the board pauses itself); START is reported for the app to act on.
  */
 class BeltControl(limits: Limits = Limits.DEFAULT) {
@@ -36,7 +37,9 @@ class BeltControl(limits: Limits = Limits.DEFAULT) {
         }
     }
 
-    data class Reading(val mode: Int, val actualKph: Double, val actualGrade: Double, val key: Int = FitPro.Key.NONE, val pulse: Int = 0)
+    data class Reading(val mode: Int, val actualKph: Double, val actualGrade: Double, val key: Int = FitPro.Key.NONE, val pulse: Int = 0,
+        /** The board's distance counter in whole metres, or negative when there is none. */
+        val odometerM: Double = -1.0)
 
     sealed class Cmd {
         data class SetMode(val mode: Int) : Cmd()
@@ -66,6 +69,10 @@ class BeltControl(limits: Limits = Limits.DEFAULT) {
     private var movingSinceMs = -1L
     private var lastRunawayWriteMs = Long.MIN_VALUE / 2
     private var prevKph = 0.0
+    private var drivenMs = -1L
+    private var odoAnchorM = -1.0
+    private var odoLastM = -1.0
+    private var odoAdvancedMs = 0L
 
     fun setLimits(l: Limits) {
         limits = l
@@ -121,10 +128,11 @@ class BeltControl(limits: Limits = Limits.DEFAULT) {
         val moving = r.actualKph > RUNAWAY_KMH
         val slowing = prevKph - r.actualKph > 0.05
         prevKph = r.actualKph
-        if (moving && slowing && !runawayActive) movingSinceMs = -1
-        else if (moving && !wantRunning && !sessionActive && r.mode != Mode.SAFETY_KEY_OUT) {
+        val counting = odometerMoving(r.odometerM, nowMs, wantRunning || sessionActive)
+        if (moving && slowing && !runawayActive && !counting) movingSinceMs = -1
+        else if ((moving || counting) && !wantRunning && !sessionActive && r.mode != Mode.SAFETY_KEY_OUT) {
             if (movingSinceMs < 0) movingSinceMs = nowMs
-            if (nowMs - movingSinceMs >= RUNAWAY_MS) {
+            if (counting || nowMs - movingSinceMs >= RUNAWAY_MS) {
                 if (!runawayActive) events += Event.RUNAWAY
                 runawayActive = true
                 if (nowMs - lastRunawayWriteMs >= 1000) {
@@ -135,7 +143,7 @@ class BeltControl(limits: Limits = Limits.DEFAULT) {
             }
         } else {
             movingSinceMs = -1
-            if (!moving) runawayActive = false
+            if (!moving && !counting) runawayActive = false
         }
 
         // Mode first, alone.
@@ -178,6 +186,17 @@ class BeltControl(limits: Limits = Limits.DEFAULT) {
         return Output(cmds, events)
     }
 
+    /**
+     * True while the distance counter goes up by itself: at least [ODO_METRES] since the belt had time to roll out after
+     * a workout. It stays true until the counter has been still for [ODO_STILL_MS].
+     */
+    private fun odometerMoving(m: Double, nowMs: Long, driven: Boolean): Boolean {
+        if (driven || drivenMs < 0) drivenMs = nowMs
+        if (m != odoLastM) { odoLastM = m; odoAdvancedMs = nowMs }
+        if (m < 0 || m < odoAnchorM || odoAnchorM < 0 || nowMs - drivenMs < ROLL_OUT_MS || nowMs - odoAdvancedMs >= ODO_STILL_MS) odoAnchorM = m
+        return m - odoAnchorM >= ODO_METRES
+    }
+
     /** Call when the board stops answering or is reopened, so everything is written again. */
     fun resync() { sentKph = 0.0; sentGrade = Double.NaN; lastModeWriteMs = Long.MIN_VALUE / 2 }
 
@@ -188,6 +207,9 @@ class BeltControl(limits: Limits = Limits.DEFAULT) {
         const val RUNAWAY_KMH = 0.3
         const val RUNAWAY_MS = 3000L
         const val DMK_CLEAR_MS = 3000L
+        const val ROLL_OUT_MS = 15000L
+        const val ODO_METRES = 2.0
+        const val ODO_STILL_MS = 8000L
         const val MODE_RETRY_MS = 600L
         private const val MIN_STEP_S = 0.25
     }

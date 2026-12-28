@@ -15,6 +15,9 @@ A treadmill can hurt someone. These rules live in one place, `core/.../BeltContr
   been back for 3 seconds.
 - **Runaway belt.** If the belt keeps moving faster than 0.3 km/h for 3 seconds with no workout running, the app
   tells the board to stop, again every second, and shows an alarm.
+  Some boards (the NordicTrack Elite 900's, for one) always report a speed of 0. There the app watches the board's
+  distance counter: 2 metres or more with no workout running, once the belt has had 15 seconds to roll out after one,
+  counts as a runaway. Versions before 1.1.2 had no working alarm on such a board.
 - **Cool-down only slows the belt.** It never speeds it up.
 - **Lost connection.** If the motor board stops answering, the workout pauses and the app reconnects.
 - **No firmware commands.** The app refuses to build the board's update or bootloader commands.

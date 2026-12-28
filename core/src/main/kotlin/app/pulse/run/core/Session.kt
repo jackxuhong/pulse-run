@@ -73,12 +73,15 @@ class Session(
         else -> null
     }
 
-    /** Feeds [dtS] seconds of belt at [kmh] and [grade] %. [running] is false while paused. Returns true on a phase change. */
-    fun tick(dtS: Double, kmh: Double, grade: Double, hr: Int, running: Boolean): Boolean {
+    /**
+     * Feeds [dtS] seconds of belt at [kmh] and [grade] %. [running] is false while paused. [metres] is what the board's
+     * distance counter says was covered, if it has one. Returns true on a phase change.
+     */
+    fun tick(dtS: Double, kmh: Double, grade: Double, hr: Int, running: Boolean, metres: Double? = null): Boolean {
         if (phase == Phase.FINISHED || dtS <= 0 || !running) return false
         val dt = dtS.coerceAtMost(2.0)
         val speed = kmh.coerceAtLeast(0.0)
-        val d = speed / 3.6 * dt
+        val d = metres ?: (speed / 3.6 * dt)
         activeSeconds += dt
         phaseSeconds += dt
         totalDistanceM += d
