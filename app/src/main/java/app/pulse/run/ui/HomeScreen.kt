@@ -62,7 +62,7 @@ class HomeScreen(v: PulseView) : Screen(v) {
         // Ways to start
         val cards = listOf(
             Triple("Free run", "You set speed and incline") { e.prepare(Program.FreeRun) },
-            Triple("Programs", "Hills, intervals, pyramid, long climb") { v.open(ProgramsScreen(v)) },
+            Triple("Programs", "Hills, intervals, pyramid and more") { v.open(ProgramsScreen(v)) },
             Triple("Routes", "Follow a GPX route's hills") { v.open(RoutesScreen(v)) },
             Triple("History", "Past runs for ${e.person.name}") { v.open(HistoryScreen(v)) },
         )

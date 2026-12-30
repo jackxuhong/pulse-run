@@ -16,8 +16,9 @@ and incline, runs guided programs and GPX routes, reads a Bluetooth heart-rate s
 - **Belt and incline control** over USB, with the console's own START and STOP keys followed.
 - **Safety first.** See [SAFETY.md](SAFETY.md). The belt starts only when you press Start, speed rises gently, the
   safety key is respected, and a belt that moves with no workout running is stopped and flagged.
-- **Free run**, **programs** (Hills, Intervals, Pyramid, Long climb, each with a length and a level) and **routes**
-  from GPX files, forwards, reversed, or there and back. Programs and routes drive the incline; pace is only
+- **Free run**, **programs** (Hills, Rolling hills, Intervals, Pyramid, Long climb, each with a length and a level)
+  and **routes** from GPX files, forwards, reversed, or there and back. A program shows the part you are in, the time
+  left in it and what comes next. Programs and routes drive the incline; pace is only
   suggested.
 - **Warm-up and cool-down** around every run, left out of your stats.
 - **People** come from Pulse Hub and are kept on the treadmill, so it works when the hub is down. You can also add
@@ -110,6 +111,7 @@ Pulse Run always starts the connection; the hub never calls in. See
 
 Written from scratch. The FitPro protocol details (framing, field ids, the unlock step and board quirks) come from
 public notes on the protocol; no code was copied.
+The Rolling hills program follows the one in [STRIDE](https://github.com/keranm/strideApp).
 
 ## Licence
 
