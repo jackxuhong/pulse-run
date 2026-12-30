@@ -7,7 +7,9 @@ A treadmill can hurt someone. These rules live in one place, `core/.../BeltContr
 - **Gentle speed-up.** Speed rises at most 0.5 km/h each second. It may drop at once.
 - **Board limits.** Speed and incline are kept inside the limits the motor board reports, and those readings are
   themselves kept inside sane bounds.
-- **STOP on the console always stops the belt.** The app then asks: Resume, Cool down or End.
+- **STOP on the console always stops the belt.** The app then asks: Resume, Cool down or End. A quick tap can be over
+  before the app sees the key, so a motor board that stops running by itself counts as STOP, and the belt stays stopped
+  until Resume. Before 1.3.0 the app missed such a tap and could start the belt again.
 - **Stop on screen slows first.** It eases to cool-down pace and asks the same question. Pressing Stop again, or
   giving no answer for 60 seconds, stops the belt.
 - **Pause stops the belt.**

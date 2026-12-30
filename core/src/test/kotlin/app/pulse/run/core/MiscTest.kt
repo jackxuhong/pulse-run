@@ -74,14 +74,26 @@ class MiscTest {
         assertEquals("Test hill", r.name)
         assertEquals(300.0, r.lengthM, 1.0)
         assertEquals(5.0, r.gradeAt(10.0), 0.2)
-        assertEquals(0.0, r.gradeAt(250.0), 0.2)
+        assertEquals(0.0, r.gradeAt(250.0), 0.5)  // the bend at 200 m is rounded off
         assertEquals(10.0, r.climbM, 1e-6)
         val rev = r.reversed()
-        assertEquals(0.0, rev.gradeAt(10.0), 0.2)
-        assertEquals(-5.0, rev.gradeAt(150.0), 0.3)
+        assertEquals(0.0, rev.gradeAt(10.0), 0.5)
+        assertEquals(-5.0, rev.gradeAt(150.0), 0.5)
         val tb = r.thereAndBack()
         assertEquals(600.0, tb.lengthM, 2.0)
         assertEquals(100.0, tb.elevationAt(tb.lengthM), 1e-6)
+    }
+
+    @Test fun aBumpyRouteChangesInclineOncePerStretch() {
+        // 2 km at 3 %, with a bump of a metre every 40 m, and a point every 10 m
+        val d = DoubleArray(201) { it * 10.0 }
+        val r = Route("bumpy", d, DoubleArray(201) { d[it] * 0.03 + if (it % 4 == 2) 1.0 else 0.0 })
+        val g = (0 until 2000).map { r.gradeAt(it.toDouble()) }
+        assertTrue(g.all { it in 2.0..4.0 && it * 2 % 1.0 == 0.0 })
+        assertTrue(g.zipWithNext().withIndex().all { (i, p) -> p.first == p.second || (i + 1) % 100 == 0 })
+        assertEquals(60.0, g.sum() / 100, 3.0)  // the climb is kept
+        assertEquals(g.last(), r.gradeAt(9999.0), 0.0)
+        assertEquals(0.0, Route("dot", doubleArrayOf(0.0, 0.5), doubleArrayOf(1.0, 9.0)).gradeAt(0.2), 0.0)
     }
 
     @Test fun gpxWithoutElevationIsRefused() {

@@ -14,7 +14,9 @@ import app.pulse.run.core.FitPro.Mode
  *    [DMK_CLEAR_MS] and the app starts again.
  *  - Runaway: a belt moving with no workout running is paused, again every second, and reported. The speed and the
  *    board's distance counter are both watched, because some boards never report a speed.
- *  - The console's STOP key stops the belt (the board pauses itself); START is reported for the app to act on.
+ *  - The console's STOP key stops the belt (the board pauses itself); START is reported for the app to act on. The key
+ *    only shows while it is held, so a quick tap falls between two polls. A board that leaves Running by itself therefore
+ *    counts as STOP too, and is never sent back to Running without a new [start].
  */
 class BeltControl(limits: Limits = Limits.DEFAULT) {
 
@@ -60,6 +62,7 @@ class BeltControl(limits: Limits = Limits.DEFAULT) {
     var runawayActive = false; private set
     var lastReading: Reading? = null; private set
 
+    private var beltRan = false  // the board has reported Running since the last start
     private var sentKph = 0.0
     private var sentGrade = Double.NaN
     private var lastTickMs = 0L
@@ -84,6 +87,7 @@ class BeltControl(limits: Limits = Limits.DEFAULT) {
     fun start(kph: Double): Boolean {
         if (safetyKeyOut) return false
         wantRunning = true
+        beltRan = false
         wantKph = limits.kph(kph)
         sentKph = 0.0
         return true
@@ -111,6 +115,11 @@ class BeltControl(limits: Limits = Limits.DEFAULT) {
             }
         }
         lastKey = r.key
+        if (wantRunning && r.mode == Mode.RUNNING) beltRan = true
+        else if (wantRunning && beltRan && r.mode != Mode.UNKNOWN && r.mode != Mode.SAFETY_KEY_OUT) {
+            wantRunning = false
+            events += Event.KEY_STOP
+        }
 
         // Safety key: latch on the first sighting, clear only after it has stayed back for a while.
         if (r.mode == Mode.SAFETY_KEY_OUT) {

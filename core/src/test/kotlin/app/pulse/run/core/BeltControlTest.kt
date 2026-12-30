@@ -98,6 +98,26 @@ class BeltControlTest {
         assertTrue(Event.KEY_STOP !in b.tick(Reading(Mode.PAUSE, 0.0, 0.0, key = FitPro.Key.STOP), 1300, true).events)
     }
 
+    @Test fun aStopTapBetweenTwoPollsStillStops() {
+        for (left in listOf(Mode.PAUSE, Mode.RESULTS, Mode.IDLE)) {
+            val b = BeltControl(limits)
+            b.start(6.0)
+            // Before the belt has run, Pause or Idle is only where it starts from.
+            assertEquals(listOf(Cmd.SetMode(Mode.RUNNING)), b.tick(Reading(Mode.PAUSE, 0.0, 0.0), 1000, true).cmds)
+            b.tick(Reading(Mode.RUNNING, 6.0, 0.0), 2000, true)
+            assertTrue(b.tick(Reading(Mode.UNKNOWN, 6.0, 0.0), 2200, true).events.isEmpty())
+            b.tick(Reading(Mode.RUNNING, 6.0, 0.0), 3000, true)
+            // The board paused itself and the key was never seen.
+            assertEquals(listOf(Event.KEY_STOP), b.tick(Reading(left, 5.0, 0.0), 4000, true).events)
+            for (t in 4200L..9000L step 200) {
+                val out = b.tick(Reading(left, 0.0, 0.0), t, false)
+                assertTrue("never started again", out.events.isEmpty() && out.cmds.none { it is Cmd.SetMode || it is Cmd.SetSpeed })
+            }
+            assertTrue(b.start(6.0))
+            assertTrue(b.tick(Reading(left, 0.0, 0.0), 10000, true).cmds.single() is Cmd.SetMode)
+        }
+    }
+
     @Test fun boardLimitsAreSanityChecked() {
         val l = BeltControl.Limits.fromBoard(0.0, 400.0, -50.0, 15.0)
         assertEquals(0.5, l.minKph, 0.0)
