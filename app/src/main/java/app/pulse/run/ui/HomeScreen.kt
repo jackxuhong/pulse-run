@@ -96,8 +96,6 @@ class HomeScreen(v: PulseView) : Screen(v) {
         var x = right
         if (e.usingSimulator) x = SimulatorScreen.badge(v, c, x, cy, 3.2f * u) - 1.5f * u
         else items += (if (e.boardConnected) "Treadmill" else "No treadmill") to (if (e.boardConnected) Theme.OK else Theme.BAD)
-        val bpm = e.heartRate
-        if (e.prefs.hrStrapAddress.isNotBlank() || bpm > 0) items += (if (bpm > 0) "$bpm bpm" else "Strap") to (if (bpm > 0) Theme.BAD else Theme.MUTE)
         items += when (e.hub.status) {
             HubClient.Status.OK -> "Hub" to Theme.OK
             HubClient.Status.UNREACHABLE -> "Hub offline" to Theme.ACC
