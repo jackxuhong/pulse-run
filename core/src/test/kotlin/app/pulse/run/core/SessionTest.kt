@@ -142,7 +142,7 @@ class InclineAheadTest {
         repeat(60) { s.tick(1.0, 3.6, 0.0, 0, true) }
         repeat(100) { s.tick(1.0, 18.0, 4.0, 0, true) }  // 500 m
         assertEquals(500.0, s.distanceM, 6.0)
-        assertEquals(4.0, s.inclineAhead(-100.0)!!, 0.0)
+        assertEquals(4.0, s.inclineAhead(-200.0)!!, 0.0)
         assertEquals("a flat stretch keeps the runner's change", 1.0, s.inclineAhead(150.0, 1.0)!!, 0.0)
         assertEquals(0.0, s.inclineAhead(600.0)!!, 0.0)
         assertEquals(4.0, route.maxIncline, 0.0)
