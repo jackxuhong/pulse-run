@@ -6,7 +6,9 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * A route as a list of distances along it with elevations, built from a GPX file. The treadmill follows its grade.
- * Grades are smoothed over [SMOOTH_M] metres, because GPS elevation is noisy and the incline motor is slow.
+ * Followed to the metre, small bumps would move the incline every few seconds. So, as Stride does it, elevation is
+ * averaged over [SMOOTH_M] metres, and the grade is held for stretches of about [STRETCH_M] metres, in steps of half a
+ * percent.
  */
 class Route(val name: String, private val distM: DoubleArray, private val eleM: DoubleArray) {
     init { require(distM.size == eleM.size && distM.size >= 2) { "a route needs at least two points" } }
@@ -24,13 +26,21 @@ class Route(val name: String, private val distM: DoubleArray, private val eleM: 
         return if (span <= 0) eleM[lo] else eleM[lo] + (eleM[hi] - eleM[lo]) * (d - distM[lo]) / span
     }
 
-    /** Grade in % at a distance, over the stretch ahead of it. */
-    fun gradeAt(d: Double): Double {
-        val a = d.coerceIn(0.0, (lengthM - SMOOTH_M).coerceAtLeast(0.0))
-        val b = (a + SMOOTH_M).coerceAtMost(lengthM)
-        if (b - a < 1) return 0.0
-        return Math.round((elevationAt(b) - elevationAt(a)) / (b - a) * 1000) / 10.0
+    private val grades: DoubleArray by lazy {
+        val n = Math.round(lengthM / STRETCH_M).toInt().coerceAtLeast(1)
+        val each = lengthM / n
+        val ends = DoubleArray(n + 1) { smoothAt(it * each) }
+        DoubleArray(n) { if (lengthM < 1) 0.0 else Math.round((ends[it + 1] - ends[it]) / each * 200) / 2.0 }
     }
+
+    /** Elevation averaged over [SMOOTH_M], less near the ends, so the first and last point keep theirs. */
+    private fun smoothAt(d: Double): Double {
+        val half = minOf(SMOOTH_M / 2, d, lengthM - d).coerceAtLeast(0.0)
+        return (-3..3).sumOf { elevationAt(d + half * it / 3) } / 7
+    }
+
+    /** Grade in % of the stretch at a distance. */
+    fun gradeAt(d: Double): Double = grades[(d / lengthM * grades.size).toInt().coerceIn(0, grades.size - 1)]
 
     fun reversed(): Route {
         val n = distM.size
@@ -48,7 +58,8 @@ class Route(val name: String, private val distM: DoubleArray, private val eleM: 
     }
 
     companion object {
-        const val SMOOTH_M = 50.0
+        const val SMOOTH_M = 60.0
+        const val STRETCH_M = 100.0
         private const val EARTH_M = 6371000.0
 
         fun haversine(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
