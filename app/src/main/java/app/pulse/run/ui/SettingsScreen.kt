@@ -130,7 +130,7 @@ class StrapScreen(v: PulseView) : Screen(v) {
         k.button(c, RectF(k.w - pad - 36f * u, 2f * u, k.w - pad, 11f * u), if (e.hr.scanning) "Searching…" else "Search again", enabled = !e.hr.scanning, size = 3.8f * u) {
             v.host.ensureBluetoothScanPermission { e.hr.scan() }
         }
-        val note = if (e.hr.found.isEmpty()) (if (e.hr.scanning) "Wear the strap so it wakes up." else "No straps found.") else "Tap your strap."
+        val note = if (e.hr.found.isEmpty()) (if (e.hr.scanning) "Wear the strap so it wakes up." else "No straps found.") else "Tap your strap. It connects when a workout starts."
         k.label(c, note, pad, top + 2f * u, 3.6f * u, Theme.MUTE)
         val rowH = 10f * u
         val list = e.hr.found.values.toList()
@@ -143,7 +143,6 @@ class StrapScreen(v: PulseView) : Screen(v) {
                 e.prefs.hrStrapAddress = f.address
                 e.prefs.hrStrapName = f.name
                 e.hr.stopScan()
-                e.hr.use(f.address)
                 v.back()
             }
         }
