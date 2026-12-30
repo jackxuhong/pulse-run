@@ -5,6 +5,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import app.pulse.run.Engine.State
 import app.pulse.run.core.Effort
+import app.pulse.run.core.Program
 import app.pulse.run.core.Session
 import app.pulse.run.core.Units
 import app.pulse.run.core.formatClock
@@ -78,6 +79,13 @@ class WorkoutScreen(v: PulseView) : Screen(v) {
             control(c, RectF(k.w - pad - half, bottom - 2f * u - rowH, k.w - pad, bottom - 2f * u), "INCLINE %", "%.1f".format(grade),
                 "", { e.nudgeIncline(0.5) }, { e.nudgeIncline(-0.5) }, horizontal = true)
             ctrlBottom = bottom - 4f * u - rowH
+        }
+
+        // The part of the plan we are in, and what comes next
+        val cue = if (s.phase == Session.Phase.MAIN) (s.program as? Program.Plan)?.cue(s.mainSeconds) { e.belt.limits.grade(it + e.inclineOffset) } else null
+        if (cue != null) {
+            k.label(c, cue, (midL + midR) / 2, top + 2.5f * u, 4.4f * u, Theme.FG, Theme.medium, Align.CENTER, midR - midL)
+            top += 6f * u
         }
 
         // Tiles

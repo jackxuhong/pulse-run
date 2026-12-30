@@ -57,6 +57,24 @@ class MiscTest {
         assertEquals(12.0, Plans.build("Long climb", 30, 5).steps.last().inclinePct, 0.0)
     }
 
+    @Test fun rollingHillsIsACircuit() {
+        val p = Plans.build("Rolling hills", 60, 4)
+        assertEquals(18, p.steps.size)  // two laps of nine
+        assertEquals(10.0, p.steps.maxOf { it.inclinePct }, 0.0)
+        for (t in 0 until 1800) assertEquals(p.inclineAt(t.toDouble()), p.inclineAt(t + 1800.0), 0.0)
+        assertTrue(p.steps.filter { it.label == "The wall" }.all { it.seconds in 60..120 })
+        assertEquals(9, Plans.build("Rolling hills", 30, 1).steps.size)
+    }
+
+    @Test fun aPlanSaysWhereYouAre() {
+        val hills = Plans.build("Hills", 10, 3)
+        assertEquals("Flat  ·  2:00 left  ·  next: Hill 8.0%", hills.cue(0.0))
+        assertEquals("Hill  ·  0:01 left  ·  next: Flat 3.0%", hills.cue(239.5) { it + 2 })
+        assertEquals("Easy  ·  1:15 left  ·  next: Fast", Plans.build("Intervals", 30, 3).cue(45.0))
+        assertEquals("Hold  ·  7:00 left", Plans.build("Long climb", 30, 3).cue(1380.0))  // steps alike are one part
+        assertNull(hills.cue(600.0))
+    }
+
     @Test fun units() {
         assertEquals("6:00", Units.METRIC.pace(10.0))
         assertEquals("1:02:03", formatClock(3723))

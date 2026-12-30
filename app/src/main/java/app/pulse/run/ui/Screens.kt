@@ -130,6 +130,7 @@ class ProgramsScreen(v: PulseView) : Screen(v) {
     private var chosen = Plans.names.first()
     private val blurbs = mapOf(
         "Hills" to "Two minutes up, two minutes flat, over and over.",
+        "Rolling hills" to "Uneven ground, no two hills the same. Over 30 minutes, they come round again.",
         "Intervals" to "Easy stretches with one-minute faster bursts. Pace is a suggestion; you set the speed.",
         "Pyramid" to "The incline steps up to a peak and back down.",
         "Long climb" to "A steady climb for most of the run, then a hold at the top.",
@@ -143,7 +144,7 @@ class ProgramsScreen(v: PulseView) : Screen(v) {
         val bh = 11f * u
         Plans.names.forEachIndexed { i, n ->
             val r = if (k.wide) RectF(pad, top + i * (bh + 1.5f * u), pad + listW, top + i * (bh + 1.5f * u) + bh)
-                    else RectF(pad + i * ((k.w - 2 * pad) / 4), top, pad + (i + 1) * ((k.w - 2 * pad) / 4) - 1.5f * u, top + bh)
+                    else RectF(pad + i * ((k.w - 2 * pad) / Plans.names.size), top, pad + (i + 1) * ((k.w - 2 * pad) / Plans.names.size) - 1.5f * u, top + bh)
             k.button(c, r, n, primary = n == chosen, size = 4.2f * u) { chosen = n; v.invalidate() }
         }
         val px = if (k.wide) pad + listW + 3f * u else pad

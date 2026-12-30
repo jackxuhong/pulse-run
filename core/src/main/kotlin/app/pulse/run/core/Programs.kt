@@ -49,6 +49,23 @@ sealed class Program {
             return null
         }
 
+        /**
+         * The part at [t] in words: its name, the time left in it and what comes next. [driven] turns a step's incline
+         * into what the treadmill will do. Null once the plan is over.
+         */
+        fun cue(t: Double, driven: (Double) -> Double = { it }): String? {
+            val (i, s) = stepAt(t) ?: return null
+            // Steps alike in name and incline are one part to the runner
+            var last = i
+            while (last + 1 < steps.size && steps[last + 1].label == s.label && steps[last + 1].inclinePct == s.inclinePct) last++
+            val left = Math.ceil(steps.take(last + 1).sumOf { it.seconds } - t).toInt()
+            val next = steps.getOrNull(last + 1)?.let { n ->
+                val g = driven(n.inclinePct)
+                "  ·  next: ${n.label}" + if (g != driven(s.inclinePct)) " %.1f%%".format(g) else ""
+            } ?: ""
+            return "${s.label}  ·  ${formatClock(left)} left$next"
+        }
+
         override fun target(mainSeconds: Double, mainDistanceM: Double, easyKmh: Double): Target? {
             val (_, s) = stepAt(mainSeconds) ?: return null
             return Target(s.inclinePct, easyKmh * s.paceFactor, s.label)
@@ -74,13 +91,14 @@ sealed class Program {
  * sets how steep the hills are. Inclines stay within 0..12 % here and are clamped again to the board's own limits.
  */
 object Plans {
-    val names = listOf("Hills", "Intervals", "Pyramid", "Long climb")
+    val names = listOf("Hills", "Rolling hills", "Intervals", "Pyramid", "Long climb")
 
     fun build(name: String, minutes: Int, level: Int): Program.Plan {
         val total = minutes.coerceIn(10, 120) * 60
         val lv = level.coerceIn(1, 5)
         val steps = when (name) {
             "Hills" -> hills(total, lv)
+            "Rolling hills" -> rolling(total, lv)
             "Intervals" -> intervals(total, lv)
             "Pyramid" -> pyramid(total, lv)
             "Long climb" -> longClimb(total, lv)
@@ -98,6 +116,33 @@ object Plans {
             out += Step(120, peak(lv), 0.85, "Hill")
         }
         return out
+    }
+
+    /**
+     * Stride's Rolling hills: uneven ground, no two hills the same. Its two descents are level here. Over 30
+     * minutes it goes round again, so a long run gets more hills, not longer ones.
+     */
+    private fun rolling(total: Int, lv: Int): List<Step> {
+        class Part(val share: Int, val height: Double, val pace: Double, val label: String)  // height: 1 is the peak
+        val lap = listOf(
+            Part(9, 0.42, 1.0, "First rise"),
+            Part(7, 0.0, 1.05, "Level ground"),
+            Part(12, 0.68, 0.95, "The long one"),
+            Part(6, 0.1, 1.05, "Short recovery"),
+            Part(5, 1.0, 0.85, "The wall"),
+            Part(9, 0.2, 1.05, "Over the top"),
+            Part(8, 0.58, 0.95, "One more"),
+            Part(7, 0.0, 1.05, "Breather"),
+            Part(12, 0.32, 1.0, "The last drag"),
+        )
+        val laps = (total + 1799) / 1800
+        val shares = laps * lap.sumOf { it.share }
+        var done = 0
+        return (0 until laps).flatMap { lap }.map { p ->
+            val from = total * done / shares
+            done += p.share
+            Step(total * done / shares - from, round1(peak(lv) * p.height), p.pace, p.label)
+        }
     }
 
     private fun intervals(total: Int, lv: Int): List<Step> {
