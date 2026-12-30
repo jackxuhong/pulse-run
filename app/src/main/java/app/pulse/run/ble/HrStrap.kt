@@ -20,8 +20,9 @@ import android.util.Log
 import java.util.UUID
 
 /**
- * A Bluetooth heart-rate strap (standard Heart Rate service). Scans for straps to pick one, then stays connected to
- * the chosen one and reconnects when it drops. [bpm] is fresh for a few seconds after each reading.
+ * A Bluetooth heart-rate strap (standard Heart Rate service). Scans for straps to pick one. Between [use] and
+ * [disconnect] it stays connected to that one and reconnects when it drops. A strap talks to one app at a time, so
+ * the engine uses it only during a workout. [bpm] is fresh for a few seconds after each reading.
  */
 class HrStrap(private val ctx: Context, private val onChange: () -> Unit) {
     data class Found(val address: String, val name: String)
@@ -40,8 +41,9 @@ class HrStrap(private val ctx: Context, private val onChange: () -> Unit) {
     val available get() = adapter != null
     val bpm: Int get() = if (System.currentTimeMillis() - lastBpmMs < 5000) bpmValue else 0
 
+    /** Connects to this strap, or lets go of the one in use when [addr] is blank. Fine to call again with the same one. */
     fun use(addr: String) {
-        if (addr == address && gatt != null) return
+        if (addr == address) return
         disconnect()
         address = addr
         if (addr.isNotBlank()) connect()
@@ -78,8 +80,12 @@ class HrStrap(private val ctx: Context, private val onChange: () -> Unit) {
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 g.discoverServices()
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                connected = false
-                main.post { onChange(); g.close(); if (gatt === g) gatt = null; retry() }
+                main.post {
+                    g.close()
+                    // Not for a link that was let go in the meantime: that would grab the strap again.
+                    if (gatt === g) { gatt = null; connected = false; retry() }
+                    onChange()
+                }
             }
         }
 
@@ -90,8 +96,7 @@ class HrStrap(private val ctx: Context, private val onChange: () -> Unit) {
                 it.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
                 g.writeDescriptor(it)
             }
-            connected = true
-            main.post(onChange)
+            main.post { if (gatt === g) { connected = true; onChange() } }
         }
 
         override fun onCharacteristicChanged(g: BluetoothGatt, ch: BluetoothGattCharacteristic) {

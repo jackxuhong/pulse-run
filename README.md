@@ -23,7 +23,8 @@ and incline, runs guided programs and GPX routes, reads a Bluetooth heart-rate s
 - **People** come from Pulse Hub and are kept on the treadmill, so it works when the hub is down. You can also add
   people kept on this treadmill only. Guest runs stay on the treadmill.
 - **Offline first.** Finished runs wait in an outbox and go to the hub when it can be reached, oldest first.
-- **Heart rate** from a Bluetooth strap, or the hand grips as a fallback, with zones.
+- **Heart rate** from a Bluetooth strap, or the hand grips as a fallback, with zones. The strap is connected only during
+  a workout, so other apps can use it the rest of the time.
 - **Zwift and other apps** can follow the run over Bluetooth (Fitness Machine Service, read only).
 - **Live data** to the hub's MQTT broker, with Home Assistant discovery.
 - **Layouts that fit any screen.** Everything is drawn from the screen's real size, so nothing is stretched.

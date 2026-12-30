@@ -82,7 +82,6 @@ class Engine(private val ctx: Context) {
         profiles.find(prefs.lastPerson)?.let { person = it }
         chooser = TreadmillChooser(prefs.treadmillSource, System.currentTimeMillis())
         checkTreadmill()
-        hr.use(prefs.hrStrapAddress)
         if (prefs.ftmsEnabled) ftms.start()
         configureLive()
         hub.start()
@@ -263,6 +262,7 @@ class Engine(private val ctx: Context) {
     private var lastTickMs = 0L
     private var lastOdometerM = -1.0
     private var tickCount = 0
+    private var stoppedS = 0.0
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -279,6 +279,7 @@ class Engine(private val ctx: Context) {
         lastTickMs = now
         tickCount++
         checkTreadmill()
+        useStrap(dt)
         val r = reading
         val s = session
         // Metres since the last tick, by the board's counter. It goes back to 0 now and then; that isn't distance.
@@ -311,6 +312,17 @@ class Engine(private val ctx: Context) {
         }
         if (tickCount % 2 == 0) publishLive()
         changed()
+    }
+
+    /**
+     * The strap is ours only during a workout, so other apps can have it the rest of the time. A workout left paused
+     * for [STRAP_LET_GO_S] counts as walked away from; the strap comes back when it goes on.
+     */
+    private fun useStrap(dt: Double) {
+        val stopped = state == State.PAUSED || (state == State.STOP_ASK && stopAskBeltStopped)
+        stoppedS = if (stopped) stoppedS + dt else 0.0
+        val wanted = state == State.RUNNING || state == State.STOP_ASK || state == State.PAUSED
+        hr.use(if (wanted && stoppedS < STRAP_LET_GO_S) prefs.hrStrapAddress else "")
     }
 
     private fun publishLive() {
@@ -432,5 +444,9 @@ class Engine(private val ctx: Context) {
             main.post { if (current && !connected && state == State.RUNNING) pause(); changed() }
         }
         override fun onEvents(events: List<BeltControl.Event>) { main.post { if (current) this@Engine.onEvents(events) } }
+    }
+
+    private companion object {
+        const val STRAP_LET_GO_S = 120.0
     }
 }
